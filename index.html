@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>宝可梦大接龙 - 手机技能版</title>
+    <style>
+        body { 
+            margin: 0; padding: 0; 
+            background-color: #1a0b2e; 
+            font-family: 'Segoe UI', sans-serif; 
+            overflow: hidden; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+            user-select: none; 
+            -webkit-user-select: none;
+            touch-action: none; 
+        }
+
+        #game-container { 
+            position: relative; 
+            width: 400px; 
+            height: 600px; 
+            background: linear-gradient(to bottom, #87CEEB, #E0F7FA); 
+            border: 8px solid #cc0000; 
+            border-radius: 15px; 
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5); 
+            overflow: visible; /* 允许按钮稍微突出 */
+            transition: background 1s ease;
+            max-width: 100%;
+            max-height: 100vh;
+            aspect-ratio: 2/3;
+        }
+        
+        .stage-2 { background: linear-gradient(to bottom, #ff9966, #ff5e62) !important; }
+        .stage-3 { background: linear-gradient(to bottom, #2b1055, #7597de) !important; animation: storm 2s infinite alternate; }
+        .stage-4 { background: linear-gradient(to bottom, #4b0000, #000000) !important; animation: hellPulse 1s infinite alternate; }
+        
+        @keyframes storm { from { filter: brightness(1); } to { filter: brightness(1.2); } }
+        @keyframes hellPulse { from { filter: hue-rotate(0deg) brightness(1); } to { filter: hue-rotate(20deg) brightness(1.3); } }
+        
+        #ui-layer { position: absolute; top: 15px; left: 15px; right: 15px; display: flex; justify-content: space-between; font-size: 20px; font-weight: bold; color: #333; z-index: 10; text-shadow: 2px 2px 0 #fff; pointer-events: none; }
+        #status-bar { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); font-size: 16px; font-weight: bold; color: #fff; text-shadow: 0 0 5px #000; z-index: 15; pointer-events: none; text-align: center; width: 100%; }
+        .timer-text { color: #00ffff; } .clear-text { color: #ff0000; }
+        
+        /* 游戏内提示文字 */
+        .skill-hint-text {
+            position: absolute;
+            top: 80px;
+            left: 10px;
+            font-size: 11px;
+            color: rgba(255,255,255,0.7);
+            z-index: 9;
+            pointer-events: none;
+            background: rgba(0,0,0,0.5);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+        #hint-1 { top: 80px; } #hint-2 { top: 105px; } #hint-3 { top: 130px; }
+
+        #player { 
+            position: absolute; 
+            bottom: 40px; 
+            left: 170px; 
+            width: 60px; 
+            height: 60px; 
+            z-index: 5; 
+            background-size: contain; 
+            background-repeat: no-repeat; 
+            background-position: center; 
+            border-radius: 50%; 
+            transition: transform 0.1s, filter 0.2s; 
+            touch-action: none;
+        }
+        .invincible { filter: drop-shadow(0 0 8px gold) brightness(1.3); transform: scale(1.1); }
+        .magnet-mode { filter: drop-shadow(0 0 8px cyan) hue-rotate(45deg); }
+        .heal-effect { animation: healPulse 0.5s ease-out; }
+        @keyframes healPulse { 0% { transform: scale(1); } 50% { transform: scale(1.3); filter: drop-shadow(0 0 10px green); } 100% { transform: scale(1); } }
+
+        .item { position: absolute; width: 50px; height: 50px; display: flex; justify-content: center; align-items: center; background-color: rgba(255, 255, 255, 0.4); border-radius: 50%; will-change: top, left, transform; }
+        .item img, .item span { width: 45px; height: 45px; image-rendering: pixelated; pointer-events: none; transform-origin: center center; will-change: transform; font-size: 35px; display: flex; justify-content: center; align-items: center; }
+        .deadly-item { background-color: rgba(255, 0, 0, 0.5); border: 2px solid red; box-shadow: 0 0 10px red; animation: shake 0.5s infinite; }
+        .item-clock { background-color: rgba(0, 255, 255, 0.6); border: 2px solid #00ffff; box-shadow: 0 0 10px #00ffff; }
+        .item-bullet { background-color: rgba(200, 200, 200, 0.8); border: 2px solid #fff; box-shadow: 0 0 15px #fff; }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px) rotate(-5deg); } 75% { transform: translateX(3px) rotate(5deg); } }
+
+        /* 底部控制区 */
+        #controls-area {
+            position: absolute;
+            bottom: -70px; /* 移到游戏框外面下方 */
+            left: 50%;
+            transform: translateX(-50%);
+            width: 340px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            z-index: 20;
+        }
+
+        /* 技能按钮容器 */
+        #skill-buttons {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            margin-bottom: 10px;
+        }
+
+        .skill-btn {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            border: 2px solid #fff;
+            background: rgba(0, 0, 0, 0.6);
+            color: #888;
+            font-size: 24px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            position: relative;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .skill-btn:active { transform: scale(0.9); }
+
+        /* 技能就绪状态 */
+        .skill-btn.ready {
+            background: linear-gradient(135deg, #ffd700, #ff8c00);
+            color: #fff;
+            box-shadow: 0 0 15px #ffd700;
+            animation: pulseBtn 1s infinite alternate;
+            border-color: #fff;
+        }
+
+        @keyframes pulseBtn {
+            from { transform: scale(1); box-shadow: 0 0 10px #ffd700; }
+            to { transform: scale(1.1); box-shadow: 0 0 20px #ff8c00; }
+        }
+
+        .skill-label {
+            position: absolute;
+            bottom: -20px;
+            font-size: 10px;
+            color: #fff;
+            width: 100%;
+            text-align: center;
+            text-shadow: 1px 1px 2px black;
+        }
+
+        /* 进度条 */
+        #skill-bar-container {
+            width: 100%;
+            height: 20px;
+            background: rgba(0,0,0,0.8);
+            border: 2px solid #fff;
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+
+        #skill-progress {
+            width: 0%;
+            height: 100%;
+            background: #0072ff;
+            transition: width 0.2s, background-color 0.3s;
+        }
+
+        #skill-text {
+            position: absolute;
+            width: 100%;
+            text-align: center;
+            line-height: 20px;
+            color: white;
+            font-size: 12px;
+            font-weight: bold;
+            text-shadow: 1px 1px 2px black;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+        }
+
+        .screen-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.85); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 30; text-align: center; color: white; }
+        h1 { color: #ffcb05; text-shadow: 2px 2px #3b4cca; margin-bottom: 10px; font-size: 24px; padding: 0 10px;}
+        h2 { color: #ffd700; text-shadow: 0 0 10px #ff0000; font-size: 32px; margin: 10px 0; }
+        p { font-size: 14px; margin: 5px; max-width: 85%; line-height: 1.4;}
+        .warning { color: #ff6b6b; font-weight: bold; background: rgba(0,0,0,0.6); padding: 8px; border-radius: 6px; border: 1px solid #ff6b6b; margin-top: 10px;}
+        button.start-btn { background-color: #cc0000; color: white; border: none; padding: 15px 30px; font-size: 18px; border-radius: 50px; cursor: pointer; margin-top: 20px; font-weight: bold; box-shadow: 0 5px #990000; transition: transform 0.1s; z-index: 31; }
+        button.start-btn:active { transform: translateY(2px); box-shadow: 0 2px #990000; }
+        .hidden { display: none !important; }
+        .grass { position: absolute; bottom: 0; width: 100%; height: 30px; background-color: #7CFC00; border-top: 4px solid #55a300; z-index: 4; }
+        #flash-effect { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: white; opacity: 0; pointer-events: none; z-index: 25; transition: opacity 0.1s; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="ui-layer">
+        <span>得分: <span id="score">0</span></span>
+        <span>生命: <span id="lives">❤️❤️❤️</span></span>
+    </div>
+    <div id="status-bar"></div>
+    
+    <!-- 游戏内键盘提示 -->
+    <div id="hint-1" class="skill-hint-text">键盘 [1]</div>
+    <div id="hint-2" class="skill-hint-text">键盘 [2]</div>
+    <div id="hint-3" class="skill-hint-text">键盘 [3]</div>
+
+    <div id="player"></div>
+    <div class="grass"></div>
+    <div id="flash-effect"></div>
+
+    <!-- 底部控制区 (包含按钮和进度条) -->
+    <div id="controls-area">
+        <!-- 技能按钮 -->
+        <div id="skill-buttons">
+            <div class="skill-btn" id="btn-1" onclick="tryActivateSkill('invincible')">
+                <span id="icon-1">1</span>
+                <div class="skill-label">无敌</div>
+            </div>
+            <div class="skill-btn" id="btn-2" onclick="tryActivateSkill('magnet')">
+                <span id="icon-2">2</span>
+                <div class="skill-label">磁铁</div>
+            </div>
+            <div class="skill-btn" id="btn-3" onclick="tryActivateSkill('heal')">
+                <span id="icon-3">3</span>
+                <div class="skill-label">回血</div>
+            </div>
+        </div>
+        
+        <!-- 能量进度条 -->
+        <div id="skill-bar-container">
+            <div id="skill-progress"></div>
+            <div id="skill-text">能量: 0/5</div>
+        </div>
+    </div>
+
+    <div id="start-screen" class="screen-overlay">
+        <h1>宝可梦大接龙 - 手机版</h1>
+        <p>手指滑动控制 | 点击按钮放技能</p>
+        <p class="warning">
+            🛡️ 无敌：无视伤害<br>
+            🧲 磁铁：自动吸取<br>
+            ❤️ 回血：恢复生命<br>
+            ⚡ 接住5个宝可梦充能
+        </p>
+        <button class="start-btn" onclick="startGame()">开始挑战!</button>
+    </div>
+    <div id="game-over-screen" class="screen-overlay hidden">
+        <h1>游戏结束</h1>
+        <p>最终得分: <span id="final-score">0</span></p>
+        <p id="message">做得好!</p>
+        <button class="start-btn" onclick="startGame()">再试一次</button>
+    </div>
+    <div id="victory-screen" class="screen-overlay hidden" style="background: rgba(50, 0, 50, 0.95);">
+        <h2>🏆 传说级宝可梦大师! 🏆</h2>
+        <p>最终得分: <span id="victory-score" style="font-size: 24px; font-weight: bold;">0</span></p>
+        <button class="start-btn" onclick="startGame()">再次挑战</button>
+    </div>
+</div>
+
+<script>
+    const gameContainer = document.getElementById('game-container');
+    const player = document.getElementById('player');
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+    const statusBar = document.getElementById('status-bar');
+    const skillProgress = document.getElementById('skill-progress');
+    const skillText = document.getElementById('skill-text');
+    const flashEffect = document.getElementById('flash-effect');
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over-screen');
+    const victoryScreen = document.getElementById('victory-screen');
+    const finalScoreEl = document.getElementById('final-score');
+    const victoryScoreEl = document.getElementById('victory-score');
+    const messageEl = document.getElementById('message');
+
+    // 技能按钮元素
+    const btn1 = document.getElementById('btn-1');
+    const btn2 = document.getElementById('btn-2');
+    const btn3 = document.getElementById('btn-3');
+    const icon1 = document.getElementById('icon-1');
+    const icon2 = document.getElementById('icon-2');
+    const icon3 = document.getElementById('icon-3');
+
+    const playerImageUrl = "https://i.ibb.co/sJMP6BTy/image.png";
+    const pokemonUrls = [
+        "https://i.ibb.co/jZwD0jnR/image.png", "https://i.ibb.co/XgZr6Pm/image.png",
+        "https://i.ibb.co/Wv8f7jtY/image.png", "https://i.ibb.co/93nmMY3K/image.png",
+        "https://i.ibb.co/tpZryyny/image.png", "https://i.ibb.co/mw6Hfn6/image.png"
+    ];
+    const badGuys = ['💀', '👾', '💣', '🔥'];
+    
+    let score = 0, lives = 3, comboCount = 0;
+    const MAX_COMBO = 5;
+    let gameActive = false, isInvincible = false, isMagnet = false;
+    let gameSpeed = 5, spawnRate = 700, playerPos = 170;
+    let items = [], spawnInterval = null, gameLoopId = null;
+    let invincibleTimer = null, magnetTimer = null, slowMotionTimer = null;
+    let isSlowMotion = false, currentStage = 1;
+    
+    let containerWidth = 400;
+    let playerWidth = 60;
+    const containerHeight = 600;
+    const VICTORY_SCORE = 800;
+
+    const loadedImages = [];
+    function preloadImages() {
+        const pImg = new Image(); pImg.src = playerImageUrl;
+        pImg.onload = () => { player.style.backgroundImage = `url('${playerImageUrl}')`; };
+        pokemonUrls.forEach(url => { const img = new Image(); img.src = url; loadedImages.push(img); });
+    }
+    preloadImages();
+
+    function updateDimensions() {
+        const rect = gameContainer.getBoundingClientRect();
+        containerWidth = rect.width;
+        playerWidth = 60 * (rect.width / 400);
+    }
+    window.addEventListener('resize', updateDimensions);
+    updateDimensions();
+
+    function handleMove(clientX) {
+        if (!gameActive) return;
+        const rect = gameContainer.getBoundingClientRect();
+        let x = clientX - rect.left - (playerWidth / 2);
+        playerPos = Math.max(0, Math.min(containerWidth - playerWidth, x));
+        player.style.left = playerPos + 'px';
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (!gameActive) return;
+        if (e.key === 'ArrowLeft' || e.key === 'a') playerPos = Math.max(0, playerPos - 40);
+        else if (e.key === 'ArrowRight' || e.key === 'd') playerPos = Math.min(containerWidth - playerWidth, playerPos + 40);
+        else if (e.key === '1') tryActivateSkill('invincible');
+        else if (e.key === '2') tryActivateSkill('magnet');
+        else if (e.key === '3') tryActivateSkill('heal');
+        player.style.left = playerPos + 'px';
+    });
+
+    gameContainer.addEventListener('mousemove', (e) => { handleMove(e.clientX); });
+    gameContainer.addEventListener('touchstart', (e) => { e.preventDefault(); handleMove(e.touches[0].clientX); }, { passive: false });
+    gameContainer.addEventListener('touchmove', (e) => { e.preventDefault(); handleMove(e.touches[0].clientX); }, { passive: false });
+
+    // ✅ 核心修改：更新技能按钮状态
+    function updateSkillBar() {
+        const pct = (comboCount / MAX_COMBO) * 100;
+        skillProgress.style.width = pct + '%';
+        skillText.innerText = `能量: ${comboCount}/${MAX_COMBO}`;
+        
+        const isReady = comboCount >= MAX_COMBO;
+
+        // 更新三个按钮的状态
+        [btn1, btn2, btn3].forEach(btn => {
+            if (isReady) {
+                btn.classList.add('ready');
+            } else {
+                btn.classList.remove('ready');
+            }
+        });
+
+        // 更新图标内容
+        if (isReady) {
+            icon1.innerText = '🛡️';
+            icon2.innerText = '🧲';
+            icon3.innerText = '❤️';
+            skillText.innerText = "技能就绪! 点击或按键盘";
+            skillProgress.style.backgroundColor = '#ffd700';
+        } else {
+            icon1.innerText = '1';
+            icon2.innerText = '2';
+            icon3.innerText = '3';
+            skillProgress.style.backgroundColor = '#0072ff';
+        }
+    }
+
+    // ✅ 核心修改：技能触发函数 (支持点击和键盘)
+    function tryActivateSkill(type) {
+        if (comboCount < MAX_COMBO) {
+            // 如果能量不足，点击时给个震动反馈（如果设备支持）
+            if (navigator.vibrate) navigator.vibrate(50);
+            return;
+        }
+        
+        // 播放音效逻辑可在此处添加
+        
+        comboCount = 0; 
+        updateSkillBar();
+        
+        // 震动反馈
+        if (navigator.vibrate) navigator.vibrate([50, 50, 50]);
+
+        if (type === 'invincible') {
+            isInvincible = true; player.classList.add('invincible');
+            clearTimeout(invincibleTimer);
+            invincibleTimer = setTimeout(() => { isInvincible = false; player.classList.remove('invincible'); }, 5000);
+        } else if (type === 'magnet') {
+            isMagnet = true; player.classList.add('magnet-mode');
+            clearTimeout(magnetTimer);
+            magnetTimer = setTimeout(() => { isMagnet = false; player.classList.remove('magnet-mode'); }, 5000);
+        } else if (type === 'heal') {
+            if (lives < 5) { 
+                lives++; 
+                updateLivesDisplay(); 
+                player.classList.add('heal-effect'); 
+                setTimeout(() => player.classList.remove('heal-effect'), 500); 
+            }
+        }
+    }
+
+    function activateSlowMotion() {
+        isSlowMotion = true;
+        statusBar.innerHTML = '<span class="timer-text">⏰ 时间减速!</span>';
+        clearTimeout(slowMotionTimer);
+        slowMotionTimer = setTimeout(() => { isSlowMotion = false; statusBar.innerHTML = ''; }, 8000);
+    }
+
+    function clearScreen() {
+        flashEffect.style.opacity = '0.8'; 
+        setTimeout(() => { flashEffect.style.opacity = '0'; }, 100);
+        statusBar.innerHTML = '<span class="clear-text">🔫 清屏!</span>'; 
+        setTimeout(() => { statusBar.innerHTML = ''; }, 1000);
+        items.forEach(i => i.element.remove());
+        items = [];
+        if (gameActive) {
+            spawnItem(); 
+            setTimeout(() => { if(gameActive) spawnItem(); }, 200);
+            setTimeout(() => { if(gameActive) spawnItem(); }, 400);
+        }
+    }
+
+    function checkStage() {
+        if (score >= VICTORY_SCORE) { triggerVictory(); return; }
+        if (score >= 750 && currentStage !== 4) {
+            currentStage = 4; gameContainer.className = 'stage-4';
+            gameSpeed += 3; spawnRate = 300;
+            clearInterval(spawnInterval); spawnInterval = setInterval(spawnItem, spawnRate);
+            statusBar.innerHTML = '<span style="color:red">🔥 阶段4：魔鬼叠加!</span>';
+        } else if (score >= 500 && score < 750 && currentStage !== 3) {
+            currentStage = 3; gameContainer.className = 'stage-3';
+            gameSpeed += 2; spawnRate = 450;
+            clearInterval(spawnInterval); spawnInterval = setInterval(spawnItem, spawnRate);
+            statusBar.innerHTML = '<span style="color:#d8bfd8">✨ 阶段3：旋转+道具!</span>';
+        } else if (score >= 200 && score < 500 && currentStage !== 2) {
+            currentStage = 2; gameContainer.className = 'stage-2';
+            gameSpeed += 1; spawnRate = 600;
+            clearInterval(spawnInterval); spawnInterval = setInterval(spawnItem, spawnRate);
+            statusBar.innerHTML = '<span style="color:#fff">🌬️ 阶段2：随机漂移!</span>';
+        } else if (score < 200 && currentStage !== 1) {
+            currentStage = 1; gameContainer.className = ''; statusBar.innerHTML = '';
+        }
+    }
+
+    function triggerVictory() {
+        gameActive = false;
+        clearInterval(spawnInterval); cancelAnimationFrame(gameLoopId);
+        clearTimeout(invincibleTimer); clearTimeout(magnetTimer); clearTimeout(slowMotionTimer);
+        victoryScoreEl.innerText = score; victoryScreen.classList.remove('hidden');
+    }
+
+    function startGame() {
+        updateDimensions();
+        score = 0; lives = 3; comboCount = 0; currentStage = 1;
+        gameSpeed = 5; spawnRate = 700;
+        isInvincible = false; isMagnet = false; isSlowMotion = false;
+        playerPos = (containerWidth - playerWidth) / 2;
+        items = [];
+        player.classList.remove('invincible', 'magnet-mode', 'heal-effect');
+        player.style.left = playerPos + 'px';
+        gameContainer.className = ''; statusBar.innerHTML = '';
+        document.querySelectorAll('.item').forEach(e => e.remove());
+        scoreEl.innerText = '0'; updateLivesDisplay(); updateSkillBar();
+        startScreen.classList.add('hidden'); gameOverScreen.classList.add('hidden'); victoryScreen.classList.add('hidden');
+        gameActive = true;
+        if (spawnInterval) clearInterval(spawnInterval);
+        spawnInterval = setInterval(spawnItem, spawnRate);
+        if (gameLoopId) cancelAnimationFrame(gameLoopId);
+        gameLoop();
+    }
+
+    function spawnItem() {
+        if (!gameActive) return;
+        const itemDiv = document.createElement('div');
+        itemDiv.classList.add('item');
+        const rand = Math.random();
+        let type = 'good', subType = 'normal', isDeadly = false;
+        const specialChance = (currentStage >= 3) ? 0.08 : 0;
+        let badChance = 0.40, deadlyChance = 0.10;
+        if (currentStage === 2) { badChance = 0.45; deadlyChance = 0.12; }
+        if (currentStage === 3) { badChance = 0.50; deadlyChance = 0.15; }
+        if (currentStage === 4) { badChance = 0.60; deadlyChance = 0.20; }
+
+        if (rand < specialChance) { type = 'special'; subType = Math.random() > 0.5 ? 'clock' : 'bullet'; }
+        else if (rand < specialChance + deadlyChance) { type = 'bad'; isDeadly = true; }
+        else if (rand < specialChance + deadlyChance + badChance) { type = 'bad'; }
+
+        if (type === 'good') {
+            if (loadedImages.length) {
+                const img = loadedImages[Math.floor(Math.random() * loadedImages.length)].cloneNode();
+                itemDiv.appendChild(img);
+            }
+        } else if (type === 'special') {
+            itemDiv.innerHTML = `<span>${subType === 'clock' ? '⏰' : '🔫'}</span>`;
+            itemDiv.classList.add(subType === 'clock' ? 'item-clock' : 'item-bullet');
+        } else {
+            itemDiv.innerText = isDeadly ? '💣' : badGuys[Math.floor(Math.random() * badGuys.length)];
+            if (isDeadly) itemDiv.classList.add('deadly-item');
+            itemDiv.style.fontSize = "35px";
+        }
+        itemDiv.dataset.type = type; itemDiv.dataset.subtype = subType; itemDiv.dataset.deadly = isDeadly;
+
+        const randomX = Math.floor(Math.random() * (containerWidth - 50));
+        itemDiv.style.left = randomX + 'px'; itemDiv.style.top = '-60px';
+        gameContainer.appendChild(itemDiv);
+
+        let baseSpeed = gameSpeed;
+        if (isSlowMotion) baseSpeed *= 0.5;
+
+        let swingAmp = 0, rotateSpeed = 0, breatheSpeed = 0;
+        if (currentStage === 2) { swingAmp = 30 + Math.random() * 20; }
+        else if (currentStage === 3) { rotateSpeed = 0.15 + Math.random() * 0.05; breatheSpeed = 0.05 + Math.random() * 0.02; }
+        else if (currentStage === 4) { swingAmp = 60 + Math.random() * 20; rotateSpeed = 0.25 + Math.random() * 0.05; breatheSpeed = 0.08 + Math.random() * 0.02; }
+
+        items.push({
+            element: itemDiv, imgElement: itemDiv.querySelector('img') || itemDiv.querySelector('span'),
+            x: randomX, y: -60, type, subType, isDeadly,
+            speed: baseSpeed + Math.random() * 3 + 2,
+            swingOffset: Math.random() * Math.PI * 2, swingSpeed: 0.03 + Math.random() * 0.02, swingAmplitude: swingAmp,
+            rotateOffset: Math.random() * Math.PI * 2, rotateSpeed, breatheOffset: Math.random() * Math.PI * 2, breatheSpeed
+        });
+    }
+
+    function gameLoop() {
+        if (!gameActive) return;
+        const playerCenter = playerPos + playerWidth / 2;
+
+        if (isMagnet) {
+            items.forEach(item => {
+                if (item.type === 'good' && item.y > 50 && item.y < 500) {
+                    const dist = item.x - playerCenter;
+                    const moveSpeed = Math.max(4, Math.min(20, Math.abs(dist) * 0.25)); 
+                    if (Math.abs(dist) > 5) { item.x -= Math.sign(dist) * moveSpeed; }
+                    if (item.x < 0) item.x = 0;
+                    if (item.x > containerWidth - 50) item.x = containerWidth - 50;
+                    item.element.style.left = item.x + 'px';
+                    item.isMagnetLocked = true;
+                } else { item.isMagnetLocked = false; }
+            });
+        }
+
+        for (let i = items.length - 1; i >= 0; i--) {
+            let item = items[i];
+            if (!item.isMagnetLocked) {
+                if ((currentStage === 2 || currentStage === 4) && item.swingAmplitude > 0) {
+                    const swing = Math.sin((item.y * item.swingSpeed) + item.swingOffset) * item.swingAmplitude;
+                    item.element.style.left = (item.x + swing) + 'px';
+                } else { item.element.style.left = item.x + 'px'; }
+            }
+            item.isMagnetLocked = false;
+
+            if ((currentStage === 3 || currentStage === 4) && item.type === 'good' && item.imgElement) {
+                const rot = (item.y * item.rotateSpeed) + item.rotateOffset;
+                const scl = 1 + Math.sin((item.y * item.breatheSpeed) + item.breatheOffset) * 0.3;
+                item.imgElement.style.transform = `rotate(${rot}rad) scale(${scl})`;
+            } else if (item.imgElement) { item.imgElement.style.transform = 'none'; }
+
+            let curSpeed = item.speed;
+            if (isSlowMotion) curSpeed *= 0.5;
+            item.y += curSpeed;
+            item.element.style.top = item.y + 'px';
+
+            const itemRect = item.element.getBoundingClientRect();
+            const playerRect = player.getBoundingClientRect();
+
+            if (itemRect.bottom >= playerRect.top + 10 && itemRect.top <= playerRect.bottom &&
+                itemRect.right >= playerRect.left + 10 && itemRect.left <= playerRect.right - 10) {
+                
+                if (item.type === 'good') {
+                    score += 10; scoreEl.innerText = score; checkStage();
+                    if (comboCount < MAX_COMBO) { comboCount++; updateSkillBar(); }
+                } else if (item.type === 'special') {
+                    if (item.subType === 'clock') activateSlowMotion();
+                    else if (item.subType === 'bullet') clearScreen();
+                    score += 5; scoreEl.innerText = score;
+                    item.element.remove(); items.splice(i, 1); continue;
+                } else {
+                    if (item.isDeadly) lives -= 2;
+                    else if (!isInvincible) lives--;
+                    updateLivesDisplay();
+                    if (lives <= 0) { endGame(); return; }
+                }
+                item.element.remove(); items.splice(i, 1); continue;
+            }
+
+            if (item.y > containerHeight) {
+                if (item.type === 'good') { lives--; updateLivesDisplay(); if (lives <= 0) { endGame(); return; } }
+                item.element.remove(); items.splice(i, 1);
+            }
+        }
+        gameLoopId = requestAnimationFrame(gameLoop);
+    }
+
+    function updateLivesDisplay() { livesEl.innerText = '❤️'.repeat(Math.max(0, lives)); }
+    function endGame() {
+        gameActive = false; clearInterval(spawnInterval); cancelAnimationFrame(gameLoopId);
+        clearTimeout(invincibleTimer); clearTimeout(magnetTimer); clearTimeout(slowMotionTimer);
+        finalScoreEl.innerText = score;
+        let msg = "继续加油!";
+        if (currentStage === 4) msg = "准传奇大师!";
+        else if (currentStage === 3) msg = "深夜挑战者!";
+        else if (currentStage === 2) msg = "黄昏探险家!";
+        messageEl.innerText = msg;
+        gameOverScreen.classList.remove('hidden');
+    }
+</script>
+</body>
+</html>
